@@ -1,0 +1,7 @@
+## Build and test artifacts, not source
+/test/tmp/
+*.mp4
+*.mov
+*.mkv
+report.json
+report.txt

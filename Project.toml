@@ -1,0 +1,30 @@
+name = "Recension"
+uuid = "8f5e2b1a-6c3d-4a9e-9b7f-2d1e3c4a5b6c"
+authors = ["Joshua Jewell"]
+version = "0.1.0"
+
+[deps]
+ArgParse = "c7e460c6-2fb9-53a9-8c5b-16f535851c63"
+DSP = "717857b8-e6f2-59f4-9121-6e50c889abd2"
+FileIO = "5789e2e9-d7fb-5bc7-8068-2c6fae9b9549"
+Graphs = "86223c79-3864-5bf0-83f7-82e725a168b6"
+ImageTransformations = "02fcd773-0e25-5acc-982a-7f6622650795"
+Images = "916415d5-f1e6-5110-898d-aaa5f9f070e0"
+JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
+
+[compat]
+julia = "1.12"
+ArgParse = "1.2"
+DSP = "0.8"
+FileIO = "1.20"
+Graphs = "1.14"
+ImageTransformations = "0.10"
+Images = "0.26"
+JSON3 = "1.14"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[targets]
+test = ["Test", "Random"]
