@@ -22,7 +22,9 @@ function cross_correlate_audio(tail::Vector{Float64}, head::Vector{Float64})
     end
     c = xcorr(tail, head; padmode=:longest)
     best_idx = argmax(c)
-    offset = best_idx - length(head)
+    ## `padmode=:longest` pads both inputs to the longer length, so zero lag
+    ## sits at index max(length(tail), length(head)), not length(head).
+    offset = best_idx - max(length(tail), length(head))
     overlap_samples = length(tail) - offset
     norm_a = sqrt(sum(abs2, tail))
     norm_b = sqrt(sum(abs2, head))

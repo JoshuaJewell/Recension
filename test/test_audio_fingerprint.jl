@@ -49,4 +49,13 @@ using Recension
 
     result3 = Recension.cross_correlate_audio(tail3, head3)
     @test result3.overlap_samples == length(rewind_junk3) + length(overlap_content3)
+
+    # Head SHORTER than tail (a --max-rewind below the 3 s tail window, or a
+    # fragment shorter than 3 s). xcorr's :longest padding pads both inputs
+    # to the longer one, so zero lag is not at length(head) here.
+    overlap_content4 = randn(300)
+    tail4 = vcat(randn(500), overlap_content4)                  # length 800
+    head4 = vcat(overlap_content4, randn(100))                  # length 400
+    result4 = Recension.cross_correlate_audio(tail4, head4)
+    @test result4.overlap_samples == length(overlap_content4)
 end

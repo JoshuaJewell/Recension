@@ -20,8 +20,14 @@ function render_output(trims::Vector{TrimSpec}, out_path::String;
 
     if with_audio
         for (i, t) in enumerate(trims)
-            start_s = t.start_frame / fps
-            end_s = t.end_frame / fps
+            ## TrimSpec frames count in the SOURCE file's own frame rate
+            ## (compute_trim_specs maps them back through time_scale), which
+            ## under `--normalise=preserve` need not be the output `fps`.
+            ## The video `trim=start_frame` above counts source frames
+            ## directly; the audio cut must use the same source rate.
+            src_fps = probe_fragment(t.source_path).fps
+            start_s = t.start_frame / src_fps
+            end_s = t.end_frame / src_fps
             push!(filter_parts, "[$(i-1):a]atrim=start=$start_s:end=$end_s,asetpts=PTS-STARTPTS[a$i]")
         end
         concat_inputs = join(["[v$i][a$i]" for i in 1:length(trims)])

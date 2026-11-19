@@ -13,6 +13,9 @@ struct FragmentSpec
     has_audio::Bool
 end
 
+## DejaVu Sans ships in fonts-dejavu-core, which Debian's ffmpeg pulls in.
+const FIXTURE_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+
 function probe_frame_count(path::String)
     out = read(`ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 $path`, String)
     return parse(Int, strip(out))
@@ -64,7 +67,13 @@ function generate_source_clip(path::String; duration_s::Real=10, fps::Real=25,
 
         args = String["-y", "-loglevel", "error", "-i", video_only]
         with_audio && append!(args, ["-f", "lavfi", "-i", "aevalsrc=sin(1000*t*t):duration=$(duration_s)"])
-        append!(args, ["-vf", "drawtext=text='%{frame_num}':x=10:y=10:fontcolor=white:fontsize=24:box=1:boxcolor=black"])
+        ## The font is pinned: with none named, drawtext takes fontconfig's
+        ## default sans, which differs between machines (Noto Sans on a full
+        ## desktop, DejaVu Sans where ffmpeg pulled in only fonts-dejavu-core).
+        ## The 24 px glyphs are a large part of each 160x120 frame's dHash, so
+        ## the exact rewind splits asserted in test_cli.jl and
+        ## test_integration.jl changed with the font.
+        append!(args, ["-vf", "drawtext=fontfile=$(FIXTURE_FONT):text='%{frame_num}':x=10:y=10:fontcolor=white:fontsize=24:box=1:boxcolor=black"])
         append!(args, ["-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p"])
         with_audio && append!(args, ["-c:a", "aac", "-shortest"])
         push!(args, path)

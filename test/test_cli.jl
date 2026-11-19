@@ -166,8 +166,10 @@ end
         candidates = Recension.score_all_pairs(normalised, 0.6; max_rewind_s=10.0)
         forward = [c for c in candidates if c.from == 1 && c.to == 2]
         @test length(forward) == 1
-        @test forward[1].head_offset_frames == 54
-        @test forward[1].overlap_frames == 59
+        # 56/57 with the fixture font pinned (generator.jl FIXTURE_FONT; the old
+        # 54/59 came from fontconfig's default font on one machine)
+        @test forward[1].head_offset_frames == 56
+        @test forward[1].overlap_frames == 57
         @test forward[1].cut_frame_to == 113
     end
 end
@@ -291,8 +293,30 @@ end
         candidates = Recension.score_all_pairs(normalised, 0.6; max_rewind_s=10.0)
         forward = [c for c in candidates if c.from == 1 && c.to == 2]
         @test length(forward) == 1
-        @test forward[1].head_offset_frames == 53
-        @test forward[1].overlap_frames == 60
+        # 56/57 with the fixture font pinned (generator.jl FIXTURE_FONT; the old
+        # 53/60 came from fontconfig's default font on one machine)
+        @test forward[1].head_offset_frames == 56
+        @test forward[1].overlap_frames == 57
         @test forward[1].cut_frame_to == 113
+    end
+end
+
+@testset "CLI: output audio follows the assembled chain, not the first file by name" begin
+    mktempdir() do dir
+        src = joinpath(dir, "source.mp4")
+        generate_source_clip(src; duration_s=8, fps=25, width=160, height=120, with_audio=true)
+        frag_dir = joinpath(dir, "fragments")
+        splice_fragments(src, frag_dir; n_fragments=2, overlap_frames=24, fps=25, with_audio=true, seed=31)
+        # An unrelated, silent clip that sorts first by name and ends up an
+        # orphan: it must not decide whether the output carries audio.
+        orphan = joinpath(frag_dir, "a_orphan.mp4")
+        run(`ffmpeg -y -loglevel error -f lavfi -i mandelbrot=size=160x120:rate=25 -frames:v 100 -c:v libx264 -threads 1 -pix_fmt yuv420p $orphan`)
+
+        out = joinpath(dir, "out.mp4")
+        Recension.main(["assemble", frag_dir, "-o", out])
+        report = JSON3.read(read(joinpath(dirname(out), "report.json"), String))
+        orphan_idx = findfirst(==(orphan), collect(String, report.fragments))
+        @test orphan_idx !== nothing && !(orphan_idx in report.order)
+        @test Recension.probe_fragment(out).has_audio == true
     end
 end

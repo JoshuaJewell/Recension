@@ -343,7 +343,7 @@ function main(args::Vector{String}=ARGS)::Int
     trims = compute_trim_specs(normalised, result)
     render_output(trims, opts["output"]; fps=normalised[1].info.fps,
                   width=normalised[1].info.width, height=normalised[1].info.height,
-                  with_audio=normalised[1].info.has_audio)
+                  with_audio=all(normalised[i].info.has_audio for i in result.order))
 
     report_progress("Writing report")
     out_dir = dirname(abspath(opts["output"]))

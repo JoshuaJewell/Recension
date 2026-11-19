@@ -313,8 +313,8 @@ end
         # Stage 1 orchestration test (same duration_s, n_fragments,
         # overlap_frames, rewind_frames, fps, with_audio; only the seed
         # differs, which does not affect content since strip_names and
-        # shuffle_order are both false here), so head_offset_frames=54,
-        # overlap_frames=59 below are expected to reproduce exactly - verify
+        # shuffle_order are both false here), so head_offset_frames=56,
+        # overlap_frames=57 below are expected to reproduce exactly - verify
         # this directly rather than trusting it blindly, since it is a
         # prediction from a different test, not a re-derivation for this one.
         specs = splice_fragments(src, frag_dir; n_fragments=2, overlap_frames=24, fps=25,
@@ -330,8 +330,12 @@ end
         @test recovered_original_order == 1:2
 
         @test length(report.splices) == 1
-        @test report.splices[1].head_offset_frames == 54
-        @test report.splices[1].overlap_frames == 59
+        @test report.splices[1].head_offset_frames == 56
+        @test report.splices[1].overlap_frames == 57
+        # The property the trimmer consumes (cut_frame_to = h + k = 113, as in
+        # test_cli.jl), asserted on its own so it is not only implied by the
+        # exact tie-break split above.
+        @test report.splices[1].head_offset_frames + report.splices[1].overlap_frames == 113
     end
 end
 
