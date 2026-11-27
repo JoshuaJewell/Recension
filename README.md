@@ -86,23 +86,39 @@ Once the order and every splice point are settled, each fragment is trimmed
 only at its head, by exactly the overlap the previous fragment already
 contributes. Every fragment is trimmed and concatenated in a single
 `ffmpeg filter_complex` pass, so only the final output is re-encoded.
-Alongside the output, Recension writes a `report.json` and a human-readable 
+Alongside the output, Recension writes a `report.json` and a human-readable
 `report.txt` detailing the inferred order, every splice's overlap length,
 rewind offset, and confidence, and any orphaned fragments or ambiguous branch
 points that were flagged.
 
 ## Prerequisites
 
-- Julia 1.12 or later (install via [juliaup](https://github.com/JuliaLang/juliaup))
-- `ffmpeg` and `ffprobe` on `PATH` (tested against ffmpeg 7.1.5)
+- Julia 1.12 or later (`julia = "1.12"` in `Project.toml`; install via
+  [juliaup](https://github.com/JuliaLang/juliaup), and make sure `julia` is on
+  your `PATH`, since `bin/recension` runs `julia`)
+- `ffmpeg` and `ffprobe` on `PATH` (tested against ffmpeg 7.1.5). Both are
+  required: `ffprobe` reads each fragment and `ffmpeg` extracts the matching
+  windows and renders the output. Install them with your system's package
+  manager (for example `sudo apt install ffmpeg` on Debian or Ubuntu).
 
 ## Setup
 
     julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
+`Project.toml` lists 7 direct dependencies; the committed `Manifest.toml`
+pins 217 packages in total (Julia standard libraries included), so the first
+run downloads and precompiles a good number of packages.
+
 ## Usage
 
-    bin/recension assemble ./fragments -o out.mp4
+    bin/recension assemble <fragments_dir> -o <output> [options]
+
+For example, `bin/recension assemble ./fragments -o out.mp4`.
+`<fragments_dir>` is a directory whose top-level `.mp4`, `.mov`, `.mkv` and
+`.avi` files (matched case-insensitively) are the fragments; `-o` / `--output`
+is required. The report files are written next to the output file, in the
+same directory: `report.json` and `report.txt` (here `./report.json` and
+`./report.txt`), overwriting any existing ones.
 
 Options:
 
@@ -131,14 +147,28 @@ Options:
 
 Recension exits `0` on a clean assembly, or `2` if the assembly succeeded
 but still flagged orphaned fragments or ambiguous branch points worth a
-look.
+look. A missing fragments directory, a directory with no fragment files or an
+invalid `--normalise` value stops with an error message instead.
+
+### Reading `report.json`
+
+- `fragments` lists the fragment file paths, sorted by filename. `order`,
+  and the `from` and `to` of each entry in `splices`, are 1-based positions
+  in that `fragments` list; `orphans` uses the same positions.
+- `splices[].overlap_frames` is the overlap length in frames.
+- `splices[].head_offset_frames` is what this README calls the rewind
+  offset: the number of frames at the start of the `to` fragment that replay
+  earlier footage before its overlap with the previous fragment begins
+  (`0` means no rewind). `report.txt` mentions it only when it is above 0.
 
 ## Running the tests
 
     julia --project=. -e 'using Pkg; Pkg.test()'
 
-`test/fixtures/generator.jl` synthesises it: a test-pattern source video is
-spliced into fragments with a configurable overlap, gap, and fidelity loss,
+The tests need `ffmpeg` and `ffprobe` on `PATH` as well.
+
+`test/fixtures/generator.jl` synthesises the test fragments: a test-pattern
+source video is spliced into fragments with a configurable overlap, gap, and fidelity loss,
 giving every test a fixture whose true splice points are known in advance
 and checked against.
 
@@ -154,7 +184,7 @@ and checked against.
   case where re-encoding may not be necessary.
 - **Tail-side rewind.** The rewind search widens only a fragment's head; a
   symmetrical tail-side search may also be valuable.
-  
+
 ## Licence
 
 Copyright © 2026 Joshua Benjamin Jewell.
