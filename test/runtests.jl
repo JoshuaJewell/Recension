@@ -19,4 +19,5 @@ using .Fixtures
     include("test_hints.jl")
     include("test_cli.jl")
     include("test_integration.jl")
+    include("test_frame_rate.jl")
 end

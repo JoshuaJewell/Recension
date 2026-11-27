@@ -20,8 +20,13 @@ function extract_boundary_frames(path::String, info::FragmentInfo, edge::Symbol,
     return mktempdir() do dir
         vf = "trim=start_frame=$start_frame:end_frame=$end_frame,setpts=PTS-STARTPTS"
         pattern = joinpath(dir, "f_%04d.png")
-        run(`ffmpeg -y -loglevel error -i $path -vf $vf $pattern`)
-        files = sort(filter(f -> endswith(f, ".png"), readdir(dir; join=true)))
+        ## `-fps_mode passthrough`: without it the image muxer assumes 25 fps
+        ## after `trim` and drops or repeats frames of any other rate.
+        run(`ffmpeg -y -loglevel error -i $path -vf $vf -fps_mode passthrough $pattern`)
+        ## Numeric order: past f_9999.png the names grow a digit, and a plain
+        ## string sort would put f_10000.png between f_1000.png and f_1001.png.
+        files = filter(f -> endswith(f, ".png"), readdir(dir; join=true))
+        sort!(files; by = f -> parse(Int, match(r"f_(\d+)\.png$", f)[1]))
         return [load(f) for f in files]
     end
 end
