@@ -1,3 +1,16 @@
+## The shape a file's picture is shown in: sample aspect ratio x width / height,
+## turned on its side when the file asks for a quarter turn (which ffmpeg applies
+## before the filters). An unknown sample aspect ratio ("0:1" or absent) gives 0.
+function display_aspect(path::String)
+    raw = read(`ffprobe -v error -select_streams v:0 -show_entries stream=width,height,sample_aspect_ratio:stream_side_data=rotation -print_format json -i $path`, String)
+    s = first(JSON3.read(raw).streams)
+    num, den = parse.(Int, split(String(get(s, :sample_aspect_ratio, "0:1")), ":"))
+    (num == 0 || den == 0) && return 0//1
+    aspect = (num//den) * (Int(s.width)//Int(s.height))
+    rotation = sum(d -> Int(round(get(d, :rotation, 0))), get(s, :side_data_list, []); init=0)
+    return isodd(round(Int, rotation / 90)) ? inv(aspect) : aspect
+end
+
 ## Builds one ffmpeg filter_complex trimming and concatenating every
 ## TrimSpec's source in a single pass, so intermediate pieces are never
 ## independently re-encoded (only the final output is). When `with_audio` is
@@ -14,13 +27,14 @@ function render_output(trims::Vector{TrimSpec}, out_path::String;
     end
 
     filter_parts = String[]
-    ## `setsar=1`: `scale` keeps each input's display aspect by changing its
-    ## sample aspect ratio, so inputs of different aspect ratios (or a
-    ## working copy `resample` already stretched) reach `concat` with
-    ## different SARs, and concat refuses to configure ("parameters do not
-    ## match"). Every piece is stretched to width x height with square pixels.
+    ## `scale` keeps each input's display aspect by changing its sample aspect
+    ## ratio, so inputs shown in different shapes reach `concat` with different
+    ## SARs, and concat refuses to configure ("parameters do not match"). Only
+    ## then is every piece stretched to width x height with square pixels
+    ## (`setsar=1`); inputs of one shape keep it, non-square pixels included.
+    square = length(unique(display_aspect(t.source_path) for t in trims)) > 1 ? ",setsar=1" : ""
     for (i, t) in enumerate(trims)
-        push!(filter_parts, "[$(i-1):v]trim=start_frame=$(t.start_frame):end_frame=$(t.end_frame),setpts=PTS-STARTPTS,fps=fps=$fps,scale=$(width):$(height),setsar=1[v$i]")
+        push!(filter_parts, "[$(i-1):v]trim=start_frame=$(t.start_frame):end_frame=$(t.end_frame),setpts=PTS-STARTPTS,fps=fps=$fps,scale=$(width):$(height)$(square)[v$i]")
     end
 
     if with_audio

@@ -50,3 +50,46 @@ end
         @test Recension.build_hint_ranks(paths, hints) == Dict(2 => 1, 1 => 2)
     end
 end
+
+sar_of(path) = readchomp(`ffprobe -v error -select_streams v:0 -show_entries stream=sample_aspect_ratio -of csv=p=0 $path`)
+
+@testset "Reencoder: non-square pixels that every input shares are kept" begin
+    # Anamorphic footage (DV, DVD rips: 720x576 shown at 16:9) joins as it
+    # is; forcing square pixels would show the result squashed to 5:4.
+    mktempdir() do dir
+        paths = [joinpath(dir, "$n.mp4") for n in ("a", "b")]
+        for p in paths
+            run(`ffmpeg -y -loglevel error -f lavfi -i testsrc=duration=1:size=720x576:rate=25 -vf setsar=64/45 -c:v libx264 -pix_fmt yuv420p $p`)
+        end
+        out = joinpath(dir, "out.mp4")
+        Recension.render_output([Recension.TrimSpec(p, 0, 25) for p in paths], out;
+                                fps=25, width=720, height=576)
+        @test sar_of(out) == "64:45"
+        # one of them resampled to another size still has the same shape
+        small = joinpath(dir, "small.mp4")
+        run(`ffmpeg -y -loglevel error -i $(paths[2]) -vf scale=360:288,setsar=64/45 -c:v libx264 -pix_fmt yuv420p $small`)
+        Recension.render_output([Recension.TrimSpec(paths[1], 0, 25), Recension.TrimSpec(small, 0, 25)], out;
+                                fps=25, width=720, height=576)
+        @test sar_of(out) == "64:45"
+        @test Recension.probe_fragment(out).frame_count == 50
+    end
+end
+
+@testset "Reencoder: a rotated clip counts by the shape it is shown in" begin
+    # Phone footage: stored 640x360 with a 90 degree rotation, which ffmpeg
+    # applies before the filters. Joined to an unrotated 640x360 clip the
+    # shapes differ, whatever the stored sizes say.
+    mktempdir() do dir
+        flat = joinpath(dir, "flat.mp4")
+        turned = joinpath(dir, "turned.mp4")
+        run(`ffmpeg -y -loglevel error -f lavfi -i testsrc=duration=1:size=640x360:rate=25 -c:v libx264 -pix_fmt yuv420p $flat`)
+        run(`ffmpeg -y -loglevel error -display_rotation 90 -i $flat -c copy $turned`)
+        @test Recension.display_aspect(flat) == 16//9
+        @test Recension.display_aspect(turned) == 9//16
+        out = joinpath(dir, "out.mp4")
+        Recension.render_output([Recension.TrimSpec(flat, 0, 25), Recension.TrimSpec(turned, 0, 25)], out;
+                                fps=25, width=640, height=360)
+        @test sar_of(out) == "1:1"
+        @test Recension.probe_fragment(out).frame_count == 50
+    end
+end
