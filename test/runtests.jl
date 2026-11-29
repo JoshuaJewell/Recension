@@ -20,4 +20,5 @@ using .Fixtures
     include("test_cli.jl")
     include("test_integration.jl")
     include("test_frame_rate.jl")
+    include("test_mixed_inputs.jl")
 end

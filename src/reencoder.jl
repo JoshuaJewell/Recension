@@ -14,8 +14,13 @@ function render_output(trims::Vector{TrimSpec}, out_path::String;
     end
 
     filter_parts = String[]
+    ## `setsar=1`: `scale` keeps each input's display aspect by changing its
+    ## sample aspect ratio, so inputs of different aspect ratios (or a
+    ## working copy `resample` already stretched) reach `concat` with
+    ## different SARs, and concat refuses to configure ("parameters do not
+    ## match"). Every piece is stretched to width x height with square pixels.
     for (i, t) in enumerate(trims)
-        push!(filter_parts, "[$(i-1):v]trim=start_frame=$(t.start_frame):end_frame=$(t.end_frame),setpts=PTS-STARTPTS,fps=fps=$fps,scale=$(width):$(height)[v$i]")
+        push!(filter_parts, "[$(i-1):v]trim=start_frame=$(t.start_frame):end_frame=$(t.end_frame),setpts=PTS-STARTPTS,fps=fps=$fps,scale=$(width):$(height),setsar=1[v$i]")
     end
 
     if with_audio

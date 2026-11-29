@@ -19,7 +19,9 @@ function parse_hints_file(path::String)
     isfile(path) || error("hints file not found: $(path)")
     names = String[]
     for line in eachline(path)
-        stripped = strip(line)
+        ## Also strips a UTF-8 byte order mark (Windows Notepad writes one), which
+        ## `strip` alone keeps, so the first name would never match.
+        stripped = strip(c -> isspace(c) || c == '\ufeff', line)
         isempty(stripped) && continue
         push!(names, stripped)
     end
