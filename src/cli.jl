@@ -187,6 +187,57 @@ function shift_head_offset(c::OverlapCandidate, start_offset::Int)
                              c.hint_agreement, c.hint_assisted, c.head_offset_frames + start_offset)
 end
 
+## Stage 0 sees overlaps only up to the tail window (window_frames). A true
+## overlap longer than that still matches at head offset 0, one window too
+## early or as a short near-tie (neighbouring frames hash alike), and the
+## output then plays the difference twice (3 s overlaps: 30 repeated frames
+## per 750 at 25 fps, 297 per 1800 at 60 fps). So when the boundary audio
+## (score >= REWIND_AUDIO_FLOOR) puts the overlap at the window or beyond - or,
+## for a pair without audio, Stage 0's winner fills the whole window - slide
+## that full window further into `to`'s head and keep the offset h whose
+## frames match best, if it beats Stage 0 by EXTEND_MARGIN (static footage,
+## where every offset matches about equally, keeps Stage 0's answer and so
+## drops nothing). The overlap is then h + window frames, and `to` starts right
+## after it. The head window doubles (sharing Stage 2's cache) until an
+## offset clears the margin in the near half of what was searched, or the
+## fragment's head or max_rewind_frames is exhausted.
+## Otherwise, and whenever no offset beats Stage 0 by the margin, Stage 0's
+## candidate is returned unchanged.
+const EXTEND_MARGIN = 0.02
+
+function extend_full_window_match(c::OverlapCandidate, i::Int, j::Int, normalised::Vector{NormalisedFragment},
+                                  tails::Vector{Vector{UInt64}}, stage2_cache::Dict{Tuple{Int,Int}, Vector{UInt64}},
+                                  max_rewind_frames::Int, may_be_longer::Bool)
+    tail = tails[i]
+    w = length(tail)
+    (w == 0 || c.head_offset_frames != 0 || !may_be_longer) && return c
+    full_window_confidence(heads, h) = 1.0 - sum(hamming_distance(tail[t], heads[h + t]) for t in 1:w) / (64.0 * w)
+    best_h, best_conf = 0, c.visual_confidence
+    size = 2 * w
+    while true
+        capped = min(size, max_rewind_frames + w)
+        heads = get!(stage2_cache, (j, capped)) do
+            [dhash(f) for f in extract_boundary_frames(normalised[j].working_path, normalised[j].info, :head, capped)]
+        end
+        for h in 1:(length(heads) - w)
+            conf = full_window_confidence(heads, h)
+            conf > best_conf && ((best_h, best_conf) = (h, conf))
+        end
+        searched = length(heads) - w
+        found = best_h > 0 && best_conf >= c.visual_confidence + EXTEND_MARGIN
+        ((found && best_h <= searched ÷ 2) || length(heads) < capped || capped >= max_rewind_frames + w) && break
+        size *= 2
+    end
+    (best_h == 0 || best_conf < c.visual_confidence + EXTEND_MARGIN) && return c
+    overlap = w + best_h
+    report_progress("overlap $i -> $j is longer than the $w-frame window: $overlap frames " *
+                    "(match $(round(best_conf; digits=3)) there; Stage 0 had $(c.overlap_frames) at $(round(c.visual_confidence; digits=3)))")
+    # Only where to cut changes: the confidences stay Stage 0's, so edge ranking,
+    # ties and ambiguity reports are exactly as before.
+    return OverlapCandidate(c.from, c.to, overlap, max(0, normalised[i].info.frame_count - overlap), overlap,
+                            c.visual_confidence, c.audio_confidence, c.combined_confidence, nothing, false, 0)
+end
+
 ## Stage 0 (today's path, unchanged cost): head_offsets=[0] on the existing
 ## default-size window. Stage 1 (audio-guided), only when both fragments
 ## have audio: cross-correlates a wide head-audio window (sized from
@@ -221,7 +272,14 @@ function score_pair(i::Int, j::Int, normalised::Vector{NormalisedFragment},
     stage0 = score_overlap(i, j, tails[i], from_info.frame_count, heads[j];
                             audio_hint=audio_hint0, min_confidence=min_confidence,
                             expected_overlap_frames=expected_overlap_frames0)
-    stage0 !== nothing && return stage0
+    if stage0 !== nothing
+        # With audio on both sides, only the audio may say the overlap runs past the window (a
+        # visual near-match between unrelated low-detail clips can fill it too); without
+        # audio, a Stage 0 match filling the whole window is the only sign.
+        may_be_longer = audio_hint0 === nothing ? stage0.overlap_frames >= length(tails[i]) :
+            audio_hint0.score >= REWIND_AUDIO_FLOOR && expected_overlap_frames0 >= length(tails[i])
+        return extend_full_window_match(stage0, i, j, normalised, tails, stage2_cache, max_rewind_frames, may_be_longer)
+    end
 
     if from_info.has_audio && to_info.has_audio
         wide_hint = cross_correlate_audio(tail_audio[i], wide_head_audio[j])

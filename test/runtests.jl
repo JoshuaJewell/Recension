@@ -21,4 +21,5 @@ using .Fixtures
     include("test_integration.jl")
     include("test_frame_rate.jl")
     include("test_mixed_inputs.jl")
+    include("test_long_overlap.jl")
 end
